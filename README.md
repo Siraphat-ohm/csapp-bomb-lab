@@ -146,3 +146,82 @@ pwndbg>
 password คือ `1 2 4 8 16 32`
 
 # Phase 3
+
+เริ่มจาก disassamble phase_3
+
+```bash
+0x0000000000400f43 <+0>:	sub    rsp,0x18
+0x0000000000400f47 <+4>:	lea    rcx,[rsp+0xc]
+0x0000000000400f4c <+9>:	lea    rdx,[rsp+0x8]
+0x0000000000400f51 <+14>:	mov    esi,0x4025cf
+0x0000000000400f56 <+19>:	mov    eax,0x0
+0x0000000000400f5b <+24>:	call   0x400bf0 <__isoc99_sscanf@plt>
+0x0000000000400f60 <+29>:	cmp    eax,0x1
+0x0000000000400f63 <+32>:	jg     0x400f6a <phase_3+39>
+0x0000000000400f65 <+34>:	call   0x40143a <explode_bomb>
+0x0000000000400f6a <+39>:	cmp    DWORD PTR [rsp+0x8],0x7
+0x0000000000400f6f <+44>:	ja     0x400fad <phase_3+106>
+0x0000000000400f71 <+46>:	mov    eax,DWORD PTR [rsp+0x8]
+0x0000000000400f75 <+50>:	jmp    QWORD PTR [rax*8+0x402470]
+0x0000000000400f7c <+57>:	mov    eax,0xcf
+0x0000000000400f81 <+62>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400f83 <+64>:	mov    eax,0x2c3
+0x0000000000400f88 <+69>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400f8a <+71>:	mov    eax,0x100
+0x0000000000400f8f <+76>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400f91 <+78>:	mov    eax,0x185
+0x0000000000400f96 <+83>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400f98 <+85>:	mov    eax,0xce
+0x0000000000400f9d <+90>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400f9f <+92>:	mov    eax,0x2aa
+0x0000000000400fa4 <+97>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400fa6 <+99>:	mov    eax,0x147
+0x0000000000400fab <+104>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400fad <+106>:	call   0x40143a <explode_bomb>
+0x0000000000400fb2 <+111>:	mov    eax,0x0
+0x0000000000400fb7 <+116>:	jmp    0x400fbe <phase_3+123>
+0x0000000000400fb9 <+118>:	mov    eax,0x137
+0x0000000000400fbe <+123>:	cmp    eax,DWORD PTR [rsp+0xc]
+0x0000000000400fc2 <+127>:	je     0x400fc9 <phase_3+134>
+0x0000000000400fc4 <+129>:	call   0x40143a <explode_bomb>
+0x0000000000400fc9 <+134>:	add    rsp,0x18
+0x0000000000400fcd <+138>:	ret
+```
+
+หาว่า phase_3 รับ input อย่างไรทำได้ด้วยการดูว่า scanf ใช้ format อะไร
+
+```bash
+pwndbg> x/s 0x4025cf
+0x4025cf:	"%d %d"
+```
+
+จะเห็นว่ารับ input 2 ตัว เป็น int
+
+![](img/phase3.jpg)
+
+จะเห็นว่าเงื่อนไขแรกที่เช็คก็คือ input ต้องอยู่ในช่วง 0 ถึง 7 ถ้าเกินนั้นจะ jump ไปที่ explode_bomb ในกรณีที่ไม่ jump จะ เขียน input ตัวแรกที่รับมาทำเป็น index แล้ว jump ไปตาม jumptable ที่ address [rax*8+0x402470] 
+
+จากนั้นลองดูถ้าในแต่ละ case เช่น ที่ index 0 input ตัวที่ 2 ต้องมีค่าเป็น 207
+
+จะได้ว่า password คือ
+
+```
+0 207
+หรือ
+1 311
+หรือ
+2 707
+หรือ
+3 256
+หรือ
+4 389
+หรือ
+5 206
+หรือ
+6 682
+หรือ
+7 327
+```
+
+# Phase 4
+
