@@ -1,0 +1,5 @@
+*.i*
+*.nam
+*.til
+.gdb_history
+
