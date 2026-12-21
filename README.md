@@ -225,3 +225,239 @@ pwndbg> x/s 0x4025cf
 
 # Phase 4
 
+เริ่มจาก disassamble phase_4
+
+```bash
+0x000000000040100c <+0>:	sub    rsp,0x18
+0x0000000000401010 <+4>:	lea    rcx,[rsp+0xc]
+0x0000000000401015 <+9>:	lea    rdx,[rsp+0x8]
+0x000000000040101a <+14>:	mov    esi,0x4025cf
+0x000000000040101f <+19>:	mov    eax,0x0
+0x0000000000401024 <+24>:	call   0x400bf0 <__isoc99_sscanf@plt>
+0x0000000000401029 <+29>:	cmp    eax,0x2
+0x000000000040102c <+32>:	jne    0x401035 <phase_4+41>
+0x000000000040102e <+34>:	cmp    DWORD PTR [rsp+0x8],0xe
+0x0000000000401033 <+39>:	jbe    0x40103a <phase_4+46>
+0x0000000000401035 <+41>:	call   0x40143a <explode_bomb>
+0x000000000040103a <+46>:	mov    edx,0xe
+0x000000000040103f <+51>:	mov    esi,0x0
+0x0000000000401044 <+56>:	mov    edi,DWORD PTR [rsp+0x8]
+0x0000000000401048 <+60>:	call   0x400fce <func4>
+0x000000000040104d <+65>:	test   eax,eax
+0x000000000040104f <+67>:	jne    0x401058 <phase_4+76>
+0x0000000000401051 <+69>:	cmp    DWORD PTR [rsp+0xc],0x0
+0x0000000000401056 <+74>:	je     0x40105d <phase_4+81>
+0x0000000000401058 <+76>:	call   0x40143a <explode_bomb>
+0x000000000040105d <+81>:	add    rsp,0x18
+0x0000000000401061 <+85>:	ret
+```
+
+เห้นว่า phase_4 ให้ sscanf ลองหา format string
+
+```bash
+pwndbg> x/s 0x4025cf
+0x4025cf:	"%d %d"
+pwndbg>
+```
+
+ในข้อนี้รับ input 2 ตัวโดยที่ input ตัวแรกอยู่ที่ address [rsp+0xc] ตัวที่สอง [rsp+0x8]
+
+ใน phase_4 มีเงื่อนไขที่ต้องผ่านคือ
+
+```bash
+0x000000000040102e <+34>:	cmp    DWORD PTR [rsp+0x8],0xe
+0x0000000000401033 <+39>:	jbe    0x40103a <phase_4+46>
+```
+
+เงื่อนไขแรกจะ jump ก็ต่อเมื่อ [rsp+0x8] <= 14 ทำให้รู้ว่า input ตัวที่ 2 ต้อง <= 14 เพราะต้องข้าม explode_bomb
+
+```bash
+0x000000000040103a <+46>:	mov    edx,0xe
+0x000000000040103f <+51>:	mov    esi,0x0
+0x0000000000401044 <+56>:	mov    edi,DWORD PTR [rsp+0x8]
+0x0000000000401048 <+60>:	call   0x400fce <func4>
+0x000000000040104d <+65>:	test   eax,eax
+0x000000000040104f <+67>:	jne    0x401058 <phase_4+76>
+0x0000000000401051 <+69>:	cmp    DWORD PTR [rsp+0xc],0x0
+0x0000000000401056 <+74>:	je     0x40105d <phase_4+81>
+0x0000000000401058 <+76>:	call   0x40143a <explode_bomb>
+0x000000000040105d <+81>:	add    rsp,0x18
+0x0000000000401061 <+85>:	ret
+```
+
+เงื่อนไขที่ 2 คือต้องทำให้หลังจาก call function func4 โดยใส่ [rsp+0x8] , 0, 0xe เป็น parmeter แล้วต้องทำให้ output ได้ 0 
+
+```bash
+┌ 62: sym.func4 (uint64_t arg1, int64_t arg2, int64_t arg3);
+│ `- args(rdi, rsi, rdx)
+│           0x00400fce      4883ec08       sub rsp, 8
+│           0x00400fd2      89d0           mov eax, edx                ; arg3
+│           0x00400fd4      29f0           sub eax, esi                ; arg2
+│           0x00400fd6      89c1           mov ecx, eax
+│           0x00400fd8      c1e91f         shr ecx, 0x1f
+│           0x00400fdb      01c8           add eax, ecx
+│           0x00400fdd      d1f8           sar eax, 1
+│           0x00400fdf      8d0c30         lea ecx, [rax + rsi]
+│           0x00400fe2      39f9           cmp ecx, edi                ; arg1
+│       ┌─< 0x00400fe4      7e0c           jle 0x400ff2
+│       │   0x00400fe6      8d51ff         lea edx, [rcx - 1]          ; int64_t arg3
+│       │   0x00400fe9      e8e0ffffff     call sym.func4
+│       │   0x00400fee      01c0           add eax, eax
+│      ┌──< 0x00400ff0      eb15           jmp 0x401007
+│      ││   ; CODE XREF from sym.func4 @ 0x400fe4(x)
+│      │└─> 0x00400ff2      b800000000     mov eax, 0
+│      │    0x00400ff7      39f9           cmp ecx, edi                ; arg1
+│      │┌─< 0x00400ff9      7d0c           jge 0x401007
+│      ││   0x00400ffb      8d7101         lea esi, [rcx + 1]          ; int64_t arg2
+│      ││   0x00400ffe      e8cbffffff     call sym.func4
+│      ││   0x00401003      8d440001       lea eax, [rax + rax + 1]
+│      ││   ; CODE XREFS from sym.func4 @ 0x400ff0(x), 0x400ff9(x)
+│      └└─> 0x00401007      4883c408       add rsp, 8
+└           0x0040100b      c3             ret
+```
+
+ข้อนี้ใช้ IDA ในการช่วย decompile เป็น c
+
+```c
+int __fastcall phase_4(const char *s)
+{
+  int result; // eax
+  int target; // [rsp+8h] [rbp-10h] BYREF
+  int num; // [rsp+Ch] [rbp-Ch] BYREF
+
+  if ( __isoc99_sscanf(s, format: "%d %d", &target, &num) != 2 || (unsigned int)target > 14 )
+    explode_bomb();
+  result = func4(a1: target, l: 0, r: 14);
+  if ( result != 0 || num != 0 )
+    explode_bomb();
+  return result;
+}
+```
+
+```c
+int __fastcall func4(int a1, int l, int r)
+{
+  int med; // ecx
+  int result; // eax
+
+  med = (r - l) / 2 + l;
+  if ( med > a1 )
+    return 2 * func4(a1, l, r: med - 1);
+  result = 0;
+  if ( med < a1 )
+    return 2 * func4(a1, l: med + 1, r) + 1;
+  return result;
+}
+```
+
+สังเกตุว่า num ต้องเป็น 0 และ target ก็ต้องเป็น 0 จะผ่านเงื่อนไขของ binary search พอดี
+
+password : `0 0`
+
+# Phase 5
+
+```bash
+pwndbg> disassemble phase_5
+Dump of assembler code for function phase_5:
+   0x0000000000401062 <+0>:	push   rbx
+   0x0000000000401063 <+1>:	sub    rsp,0x20
+   0x0000000000401067 <+5>:	mov    rbx,rdi
+   0x000000000040106a <+8>:	mov    rax,QWORD PTR fs:0x28
+   0x0000000000401073 <+17>:	mov    QWORD PTR [rsp+0x18],rax
+   0x0000000000401078 <+22>:	xor    eax,eax
+   0x000000000040107a <+24>:	call   0x40131b <string_length>
+   0x000000000040107f <+29>:	cmp    eax,0x6
+   0x0000000000401082 <+32>:	je     0x4010d2 <phase_5+112>
+   0x0000000000401084 <+34>:	call   0x40143a <explode_bomb>
+   0x0000000000401089 <+39>:	jmp    0x4010d2 <phase_5+112>
+   0x000000000040108b <+41>:	movzx  ecx,BYTE PTR [rbx+rax*1]
+   0x000000000040108f <+45>:	mov    BYTE PTR [rsp],cl
+   0x0000000000401092 <+48>:	mov    rdx,QWORD PTR [rsp]
+   0x0000000000401096 <+52>:	and    edx,0xf
+   0x0000000000401099 <+55>:	movzx  edx,BYTE PTR [rdx+0x4024b0]
+   0x00000000004010a0 <+62>:	mov    BYTE PTR [rsp+rax*1+0x10],dl
+   0x00000000004010a4 <+66>:	add    rax,0x1
+   0x00000000004010a8 <+70>:	cmp    rax,0x6
+   0x00000000004010ac <+74>:	jne    0x40108b <phase_5+41>
+   0x00000000004010ae <+76>:	mov    BYTE PTR [rsp+0x16],0x0
+   0x00000000004010b3 <+81>:	mov    esi,0x40245e
+   0x00000000004010b8 <+86>:	lea    rdi,[rsp+0x10]
+   0x00000000004010bd <+91>:	call   0x401338 <strings_not_equal>
+   0x00000000004010c2 <+96>:	test   eax,eax
+   0x00000000004010c4 <+98>:	je     0x4010d9 <phase_5+119>
+   0x00000000004010c6 <+100>:	call   0x40143a <explode_bomb>
+   0x00000000004010cb <+105>:	nop    DWORD PTR [rax+rax*1+0x0]
+   0x00000000004010d0 <+110>:	jmp    0x4010d9 <phase_5+119>
+   0x00000000004010d2 <+112>:	mov    eax,0x0
+   0x00000000004010d7 <+117>:	jmp    0x40108b <phase_5+41>
+   0x00000000004010d9 <+119>:	mov    rax,QWORD PTR [rsp+0x18]
+   0x00000000004010de <+124>:	xor    rax,QWORD PTR fs:0x28
+   0x00000000004010e7 <+133>:	je     0x4010ee <phase_5+140>
+   0x00000000004010e9 <+135>:	call   0x400b30 <__stack_chk_fail@plt>
+   0x00000000004010ee <+140>:	add    rsp,0x20
+   0x00000000004010f2 <+144>:	pop    rbx
+   0x00000000004010f3 <+145>:	ret
+```
+
+ใช้ IDA ช่วยในการ decompile code กลับมาเป็น c
+
+```c
+unsigned __int64 __fastcall phase_5(const char *input)
+{
+  __int64 i; // rax
+  _BYTE v4[8]; // [rsp+10h] [rbp-18h] BYREF
+  unsigned __int64 v5; // [rsp+18h] [rbp-10h]
+
+  v5 = __readfsqword(0x28u);
+  if ( (unsigned int)string_length() != 6 )
+    explode_bomb();
+  for ( i = 0; i != 6; ++i )
+    v4[i] = array_3449[input[i] & 0xF];
+  v4[6] = 0;
+  if ( (unsigned int)strings_not_equal(a1: v4, a2: "flyers") != 0 )
+    explode_bomb();
+  return __readfsqword(0x28u) ^ v5;
+}
+```
+
+จะเห็นว่าสามารถเราสามารถ recovery ตัว input ได้ดังรูป
+
+![](img/phase5.jpg)
+
+จากนั้นเขียน program python เผื่อ recovery index ของ array_3449
+
+```python
+strings = "flyers"
+
+t = "maduiersnfotvbyl"
+pos = {ch: i for i, ch in enumerate(t)}
+
+for s in strings:
+    print(pos[s])
+```
+
+เราจะได้ input ที่ถูกต้องตามสมการ
+
+```bash
+|>  python3 c.py
+9
+15
+14
+5
+6
+7
+```
+
+สังเกตุว่า input ของเราไม่ได้อยู่ใน range ของ printable เลือก offset เป็น 0x30
+
+```bash
+strings = "flyers"
+
+t = "maduiersnfotvbyl"
+pos = {ch: i for i, ch in enumerate(t)}
+
+for s in strings:
+    print(chr(0x30 + pos[s]), end="")
+```
+
+password : `9?>567`
