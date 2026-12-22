@@ -461,3 +461,145 @@ for s in strings:
 ```
 
 password : `9?>567`
+
+# Phase 6
+
+ใช้ IDA ช่วยในการ decompile code กลับมาเป็น c
+
+```c
+__int64 __fastcall phase_6(__int64 a1)
+{
+  int *cur_num; // r13
+  int outer; // r12d
+  int inner; // ebx
+  int *num_ptr; // rax
+  __int64 i; // rsi
+  node *p; // rdx
+  int step; // eax
+  int target; // ecx
+  node *cur; // rbx
+  node **pp; // rax
+  node *j; // rcx
+  node *nxt; // rdx
+  int k; // ebp
+  __int64 result; // rax
+  int nums[6]; // [rsp+0h] [rbp-78h] BYREF
+  char nums_end; // [rsp+18h] [rbp-60h] BYREF
+  node *nodes[6]; // [rsp+20h] [rbp-58h] BYREF
+  char nodes_end; // [rsp+50h] [rbp-28h] BYREF
+
+  cur_num = nums;
+  read_six_numbers(a1, a2: (__int64)nums);
+  outer = 0;
+  while ( 1 )
+  {
+    if ( (unsigned int)(*cur_num - 1) > 5 )
+      explode_bomb();
+    if ( ++outer == 6 )
+      break;
+    inner = outer;
+    do
+    {
+      if ( *cur_num == nums[inner] )
+        explode_bomb();
+      ++inner;
+    }
+    while ( inner <= 5 );
+    ++cur_num;
+  }
+  num_ptr = nums;
+  do
+  {
+    *num_ptr = 7 - *num_ptr;
+    ++num_ptr;
+  }
+  while ( num_ptr != (int *)&nums_end );
+  for ( i = 0; i != 6; ++i )
+  {
+    target = nums[i];
+    if ( target <= 1 )
+    {
+      p = &node1;
+    }
+    else
+    {
+      step = 1;
+      p = &node1;
+      do
+      {
+        p = p->next;
+        ++step;
+      }
+      while ( step != target );
+    }
+    nodes[i] = p;
+  }
+  cur = nodes[0];
+  pp = &nodes[1];
+  for ( j = nodes[0]; ; j = nxt )
+  {
+    nxt = *pp;
+    j->next = *pp++;
+    if ( pp == (node **)&nodes_end )
+      break;
+  }
+  nxt->next = nullptr;
+  for ( k = 5; k != 0; --k )
+  {
+    result = cur->next->value;
+    if ( cur->value < (int)result )
+      explode_bomb();
+    cur = cur->next;
+  }
+  return result;
+}
+```
+
+
+ค่าของ node1 - node6 ใน global memory 
+```bash
+.data:00000000006032D0                 public node1
+.data:00000000006032D0 ; node node1
+.data:00000000006032D0 node1           node <14Ch, 1, offset node2>
+.data:00000000006032D0                                         ; DATA XREF: phase_6:loc_401183↑o
+.data:00000000006032D0                                         ; phase_6+B0↑o
+.data:00000000006032E0                 public node2
+.data:00000000006032E0 ; node node2
+.data:00000000006032E0 node2           node <0A8h, 2, offset node3>
+.data:00000000006032E0                                         ; DATA XREF: .data:node1↑o
+.data:00000000006032F0                 public node3
+.data:00000000006032F0 ; node node3
+.data:00000000006032F0 node3           node <39Ch, 3, offset node4>
+.data:00000000006032F0                                         ; DATA XREF: .data:node2↑o
+.data:0000000000603300                 public node4
+.data:0000000000603300 ; node node4
+.data:0000000000603300 node4           node <2B3h, 4, offset node5>
+.data:0000000000603300                                         ; DATA XREF: .data:node3↑o
+.data:0000000000603310                 public node5
+.data:0000000000603310 ; node node5
+.data:0000000000603310 node5           node <1DDh, 5, offset node6>
+.data:0000000000603310                                         ; DATA XREF: .data:node4↑o
+.data:0000000000603320                 public node6
+.data:0000000000603320 ; node node6
+.data:0000000000603320 node6           node <1BBh, 6, 0>       ; DATA XREF: .data:node5↑o
+```
+
+![](./img/phase6.jpg)
+
+เงื่อนไขที่จะทำให้ input ผ่าน
+
+1. input ต้องเป็นเลข 6 ตัว ที่อยู่ในช่วง 1 - 6 และห้ามซ้ำกัน
+2. input จะมีการสลับค่ากันจาก *num_ptr = 7 - *num_ptr;
+3. input ต้องทำให้ค่าใน node1 - node6 เรียงจากมากไปน้อย
+
+ค่าใน node ที่ควรเรียงคือ
+node3, node4, node5, node6, node1, node2
+
+สลับ order กลับ
+
+```python
+>>> [ 7 - i for i in [3,4,5,6,1,2] ]
+[4, 3, 2, 1, 6, 5]
+```
+
+password คือ `4 3 2 1 6 5`
